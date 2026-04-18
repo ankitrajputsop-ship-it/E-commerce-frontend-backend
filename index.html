@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Document</title>
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="container">
+      <div class="header-bar">
+        <h1>E-commerce-App</h1>
+        <div class="header-search">
+          <input id="searchInput" type="text" placeholder="Search..." />
+          <button class="header-search-btn">Search</button>
+        </div>
+        <div class="header-cart">
+          <button class="login">Login</button>
+          <button class="header-cart-btn">Cart</button>
+        </div>
+      </div>
+      <div class="main-layout">
+        <div class="side-nav">
+          <div class="filter-section">
+            <div class="filter-label">Price Range</div>
+            <div class="price-range">
+              <input
+                class="price-input"
+                type="number"
+                id="minPrice"
+                placeholder="Min ₹"
+              />
+              <input
+                class="price-input"
+                type="number"
+                id="maxPrice"
+                placeholder="Max ₹"
+              />
+            </div>
+            <div class="filter-label">Rating</div>
+            <div class="checkbox-group">
+              <label
+                ><input type="checkbox" value="4" class="rating-filter" /> 4★ &
+                above</label
+              >
+              <label
+                ><input type="checkbox" value="3" class="rating-filter" /> 3★ &
+                above</label
+              >
+              <label
+                ><input type="checkbox" value="2" class="rating-filter" /> 2★ &
+                above</label
+              >
+            </div>
+            <div class="filter-label">Brand</div>
+            <div class="checkbox-group" id="brandFilters">
+              <button class="apply-btn" onclick="applyFilters()">Apply</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PRODUCTS -->
+        <div class="products-section">
+          <h3 id="productsCount">Loading...</h3>
+
+          <div class="products" id="products"></div>
+
+          <div class="pagination" id="pagination"></div>
+        </div>
+      </div>
+      <div id="toast" class="toast"></div>
+    </div>
+    <script>
+      let allProducts = [];
+      let filteredProducts = [];
+      let currentPage = 1;
+      const limit = 12;
+      let currentSort = "default";
+      let cart = [];
+
+      async function fetchProducts() {
+        try {
+          const response = await fetch(
+            "http://localhost:3001/products?limit=100&so    rtBy=createdAt&sortOrder=DESC",
+          );
+          const data = await response.json();
+          console.log(data);
+          allProducts = data.products || data.data || data;
+          filteredProducts = [...allProducts];
+          renderProducts(filteredProducts);
+          renderPagination(filteredProducts);
+        } catch (error) {
+          console.error("Error fetching products:", error);
+          document.getElementById("productsCount").textContent =
+            "Failed to load products.";
+        }
+      }
+      function renderProducts(products) {
+        const container = document.getElementById("products");
+        container.innerHTML = "";
+
+        const start = (currentPage - 1) * limit;
+        const end = start + limit;
+
+        const pageProducts = products.slice(start, end);
+        document.getElementById("productsCount").innerText =
+          `Showing ${start + 1}-${Math.min(end, products.length)} of ${products.length}`;
+
+        pageProducts.forEach((p) => {
+          const card = document.createElement("div");
+          card.className = "product-card";
+
+          card.innerHTML = `
+  <img src="${p.image || "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Crect fill='%23ddd' width='100%25' height='100%25'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999'%3ENo Image%3C/text%3E%3C/svg%3E"}" />
+  <h3>${p.title || p.name}</h3>
+  <p>₹${p.price}</p>
+  <p>⭐ ${p.rating}</p>
+  <button class="cart-btn">Add to Cart</button>
+`;
+
+          const btn = card.querySelector(".cart-btn");
+          btn.onclick = () => addToCart(p);
+
+          container.appendChild(card);
+        });
+      }
+      function addToCart(product) {
+        cart.push(product);
+        alert("Added to cart 🛒");
+        updateCartCount();
+      }
+
+      // 🛒 CART COUNT UPDATE
+      function updateCartCount() {
+        document.querySelector(".header-cart-btn").innerText =
+          `Cart (${cart.length})`;
+      }
+      function applyFilters() {
+        let result = [...allProducts];
+
+        const min = document.getElementById("minPrice").value;
+        const max = document.getElementById("maxPrice").value;
+
+        const search = document
+          .getElementById("searchInput")
+          .value.toLowerCase();
+        if (min) result = result.filter((p) => p.price >= min);
+        if (max) result = result.filter((p) => p.price <= max);
+
+        const selectedRatings = [
+          ...document.querySelectorAll(".rating-filter:checked"),
+        ].map((el) => Number(el.value));
+
+        if (selectedRatings.length > 0) {
+          result = result.filter((p) =>
+            selectedRatings.some((r) => p.rating >= r),
+          );
+        }
+
+        //  Brand filter (checkbox)
+        const selectedBrands = [
+          ...document.querySelectorAll(".brand-filter:checked"),
+        ].map((el) => el.value);
+
+        if (selectedBrands.length > 0) {
+          result = result.filter((p) => selectedBrands.includes(p.brand));
+        }
+
+        //  Search
+        if (search) {
+          result = result.filter((p) =>
+            (p.title || p.name).toLowerCase().includes(search),
+          );
+        }
+
+        filteredProducts = result;
+        currentPage = 1;
+
+        renderProducts(filteredProducts);
+        renderPagination(filteredProducts);
+      }
+
+      function generateBrandFilters() {
+        const brandContainer = document.getElementById("brandFilters");
+
+        // Unique brands
+        const brands = [
+          ...new Set(allProducts.map((p) => p.brand).filter(Boolean)),
+        ];
+
+        brandContainer.innerHTML = "";
+
+        brands.forEach((brand) => {
+          const label = document.createElement("label");
+
+          label.innerHTML = `
+      <input type="checkbox" value="${brand}" class="brand-filter" />
+      ${brand}
+    `;
+
+          brandContainer.appendChild(label);
+        });
+      }
+      document.addEventListener("change", (e) => {
+        if (
+          e.target.classList.contains("rating-filter") ||
+          e.target.classList.contains("brand-filter")
+        ) {
+          applyFilters();
+        }
+      });
+
+      //   function showToast(message) {
+      //     const toast = document.getElementById("toast");
+      //     toast.textContent = message;
+      //     toast.classList.add("show");
+
+      //     setTimeout(() => {
+      //       toast.classList.remove("show");
+      //     }, 2000);
+      //   }
+      //   function addToCart(product) {
+      //     cart.push(product);
+      //     showToast("Added to cart 🛒"); // ✅ alert hata diya
+      //     updateCartCount();
+      //   }
+
+      document
+        .getElementById("searchInput")
+        .addEventListener("input", applyFilters);
+
+      function renderPagination(products) {
+        const pagination = document.getElementById("pagination");
+        pagination.innerHTML = "";
+
+        const totalPages = Math.ceil(products.length / limit);
+
+        for (let i = 1; i <= totalPages; i++) {
+          const btn = document.createElement("button");
+          btn.innerText = i;
+
+          if (i === currentPage) {
+            btn.style.background = "gray";
+            btn.style.color = "white";
+          }
+
+          btn.onclick = () => {
+            currentPage = i;
+            renderProducts(filteredProducts);
+            renderPagination(filteredProducts);
+          };
+
+          pagination.appendChild(btn);
+        }
+      }
+
+      fetchProducts();
+    </script>
+  </body>
+</html>
